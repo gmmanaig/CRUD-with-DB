@@ -1,5 +1,6 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
+from fastapi.responses import JSONResponse
 import sqlite3
 
 con = sqlite3.connect("tasks.db")
@@ -28,9 +29,13 @@ tasks_list = [
 app = FastAPI()
 
 #Initialize Sample Tasks
-tasks_list.append(Task(id=1,title="Study Japanese",done=True))
-tasks_list.append(Task(id=2,title="Cook Pancakes",done=False))
-tasks_list.append(Task(id=3,title="Take a Bath",done=True))
+# tasks_list.append(Task(id=1,title="Study Japanese",done=True))
+# tasks_list.append(Task(id=2,title="Cook Pancakes",done=False))
+# tasks_list.append(Task(id=3,title="Take a Bath",done=True))
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    return JSONResponse(status_code=exc.status_code, content=exc.detail)
 
 @app.get("/", summary="Return the API name, version and available endpoints.")
 async def root():
@@ -42,14 +47,17 @@ async def root():
 
 @app.get("/tasks", summary="List all tasks.")
 async def all_tasks():
-    return tasks_list
+    cur.execute("SELECT * FROM tasks")
+    rows = cur.fetchall()
+    return [{"id": r[0], "title": r[1], "done": bool(r[2])} for r in rows]
 
 @app.get("/tasks/{task_id}", summary="Get a single task by its id.")
 async def find_task_id(task_id: int):
-    for x in tasks_list:
-        if x.id == task_id:
-            return x
-    raise HTTPException(status_code=404, detail={ "error": f"Task {task_id} not found" })
+    cur.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    r = cur.fetchone()
+    if r is None:
+        raise HTTPException(status_code=404, detail={ "error": f"Task {task_id} not found" })
+    return {"id": r[0], "title": r[1], "done": bool(r[2])}
 
 @app.post("/tasks", status_code=201, summary="Create a new task from a title. The id is assigned automatically and done starts as false.")
 async def create_item(new_task: Task):
