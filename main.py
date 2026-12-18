@@ -28,11 +28,6 @@ tasks_list = [
 
 app = FastAPI()
 
-#Initialize Sample Tasks
-# tasks_list.append(Task(id=1,title="Study Japanese",done=True))
-# tasks_list.append(Task(id=2,title="Cook Pancakes",done=False))
-# tasks_list.append(Task(id=3,title="Take a Bath",done=True))
-
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     return JSONResponse(status_code=exc.status_code, content=exc.detail)
@@ -63,21 +58,14 @@ async def find_task_id(task_id: int):
 async def create_item(new_task: Task):
     if new_task.title is None:
         raise HTTPException(status_code=400, detail={"error": "Missing Title"})
-    
+        
     elif new_task.title.strip() == "":
         raise HTTPException(status_code=400, detail={"error": "Empty Title"})
-
-    current_ids = [t.id for t in tasks_list]
-
-    i = 1
-    while i in current_ids:
-        i += 1
-
-    new_task.id = i
-    new_task.done = False
-
-    tasks_list.append(new_task)
-    return new_task
+    
+    cur.execute("INSERT INTO tasks (title, done) VALUES (?, ?)", (new_task.title, 0))
+    new_id = cur.lastrowid
+    con.commit()
+    return {"id": new_id, "title": new_task.title, "done": False}
 
 @app.put("/tasks/{task_id}", summary="Update the title and/or done status of a task.")
 async def change_task(task_id: int, body: dict):
