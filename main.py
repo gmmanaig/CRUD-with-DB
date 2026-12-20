@@ -69,8 +69,9 @@ async def create_item(new_task: Task):
 
 @app.put("/tasks/{task_id}", summary="Update the title and/or done status of a task.")
 async def change_task(task_id: int, body: dict):
-    current_ids = [t.id for t in tasks_list]
-    if task_id not in current_ids:
+    cur.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    r = cur.fetchone()
+    if r is None:
         raise HTTPException(status_code=404, detail={"error": "Unknown id"})
 
     elif "title" not in body.keys() and "done" not in body.keys():
@@ -79,21 +80,22 @@ async def change_task(task_id: int, body: dict):
     elif ("title" in body.keys() and not isinstance(body["title"], str)) or ("done" in body.keys() and not isinstance(body["done"], bool)):
             raise HTTPException(status_code=400, detail={"error": "Invalid Body"})
 
-    for x in tasks_list: # Find Task with the Task ID
-        if x.id == task_id: # Get Task with the Task ID
-            if "title" in body.keys():
-                x.title = body["title"]
-            if "done" in body.keys():
-                x.done = body["done"]
-            return x
+    cur.execute(
+    "UPDATE tasks SET title = COALESCE(?, title), done = COALESCE(?, done) WHERE id = ?",
+    (body.get("title"), body.get("done"), task_id),
+    )
+
+    con.commit()
+    cur.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    r = cur.fetchone()
+    return {"id": r[0], "title": r[1], "done": bool(r[2])}
 
 @app.delete("/tasks/{task_id}", status_code=204, summary="Delete a task by its id.")
 async def delete_task(task_id: int):
-    current_ids = [t.id for t in tasks_list]
-    if task_id not in current_ids:
+    cur.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    r = cur.fetchone()
+    if r is None:
         raise HTTPException(status_code=404, detail={"error": "Unknown id"})
 
-    for x in tasks_list:
-        if x.id == task_id:
-            tasks_list.remove(x)
-            return "{}"
+    cur.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    con.commit()
